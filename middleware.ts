@@ -5,14 +5,21 @@ const isProtectedRoute = createRouteMatcher([
   "/",
 ]);
 
-export default clerkMiddleware((auth, request) => {
+export default clerkMiddleware(async (auth, request) => {
   if (isProtectedRoute(request)) {
-    auth().protect();
+    // Invoke auth() to get the object, then call protect
+    const { protect } = await auth();
+    protect();
   }
 
   return NextResponse.next();
 });
 
 export const config = {
-  matcher: ["/((?!.+.[w]+$|_next).*)", "/", "/(api|trpc)(.*)"],
+  matcher: [
+    "/((?!.+.[w]+$|_next).*)",
+    "/",
+    "/(api|trpc)(.*)",
+    "/__clerk/:path*"
+  ],
 };

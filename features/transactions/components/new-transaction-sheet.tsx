@@ -27,7 +27,7 @@ const formSchema = insertTransactionSchema.omit({
 type FormValues = z.input<typeof formSchema>;
 
 export const NewTransactionSheet = () => {
-  const { isOpen, onClose } = useNewTransaction();
+  const { isOpen, onClose, defaultValues } = useNewTransaction();
 
   const createMutation = useCreateTransaction();
 
@@ -59,6 +59,21 @@ export const NewTransactionSheet = () => {
   const isLoading =
     categoryQuery.isLoading ||
     accountQuery.isLoading;
+
+  // TransactionForm's defaultValues prop expects every field the underlying
+  // zod schema requires (date/accountId/payee/amount) to actually be present
+  // — a scanned draft may be missing accountId (a receipt can't tell us
+  // which account it was paid from), so backfill with an empty string,
+  // which renders the same as a plain unfilled "Add new" would.
+  const formDefaultValues = defaultValues
+    ? {
+        payee: defaultValues.payee ?? "",
+        amount: defaultValues.amount ?? "",
+        date: defaultValues.date ?? new Date(),
+        categoryId: defaultValues.categoryId,
+        accountId: defaultValues.accountId ?? "",
+      }
+    : undefined;
 
   const onSubmit = (values: FormValues) => {
     createMutation.mutate(values, {
@@ -93,6 +108,7 @@ export const NewTransactionSheet = () => {
               onCreateCategory={onCreateCategory}
               accountOptions={accountOptions}
               onCreateAccount={onCreateAccount}
+              defaultValues={formDefaultValues}
             />
           )
         }

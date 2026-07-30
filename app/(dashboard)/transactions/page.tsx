@@ -25,6 +25,7 @@ import {
 import { columns } from "./columns";
 import { ImportCard } from "./import-card";
 import { UploadButton } from "./upload-button";
+import { ScanBillButton } from "./scan-bill-button";
 
 enum VARIANTS {
   LIST = "LIST",
@@ -122,8 +123,8 @@ const TransactionsPage = () => {
             Transaction History
           </CardTitle>
           <div className="flex flex-col lg:flex-row gap-y-2 items-center gap-x-2">
-            <Button 
-              onClick={newTransaction.onOpen} 
+            <Button
+              onClick={() => newTransaction.onOpen()}
               size="sm"
               className="w-full lg:w-auto"
             >
@@ -131,6 +132,7 @@ const TransactionsPage = () => {
               Add new
             </Button>
             <UploadButton onUpload={onUpload} />
+            <ScanBillButton />
           </div>
         </CardHeader>
         <CardContent>

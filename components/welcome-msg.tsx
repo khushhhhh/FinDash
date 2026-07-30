@@ -2,16 +2,23 @@
 
 import { useUser } from "@clerk/nextjs";
 
+const getGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+};
+
 export const WelcomeMsg = () => {
   const { user, isLoaded } = useUser();
 
   return (
-    <div className="space-y-2 mb-4">
-      <h2 className="text-2xl lg:text-4xl text-white font-medium">
-        Welcome Back{isLoaded ? ", " : " "}{user?.firstName} 👋🏻
+    <div>
+      <h2 className="text-2xl font-semibold">
+        {getGreeting()}{isLoaded && user?.firstName ? `, ${user.firstName}` : ""}.
       </h2>
-      <p className="text-sm lg:text-base text-[#89b6fd]">
-        This is your Financial Overview Report
+      <p className="text-sm text-muted-foreground">
+        Here&apos;s how your money moved recently.
       </p>
     </div>
   );

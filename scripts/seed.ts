@@ -1,95 +1,118 @@
 import { config } from "dotenv";
-import { subDays } from "date-fns";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
+import { eachDayOfInterval, format, subDays } from "date-fns";
+
 import { categories, accounts, transactions } from "@/db/schema";
+import { convertAmountToMiliunits } from "@/lib/utils";
 
 config({ path: ".env.local" });
 
 const sql = neon(process.env.DATABASE_URL!);
 const db = drizzle(sql);
 
-const SEED_USER_ID = "user_2g1JOKQh3QUlqivKbp70wEJobvd";
-const SEED_CATEGORIES = [
-  { id: "category_1", name: "Food", userId: SEED_USER_ID, plaidId: null },
-  { id: "category_2", name: "Rent", userId: SEED_USER_ID, plaidId: null },
-  { id: "category_3", name: "Utilities", userId: SEED_USER_ID, plaidId: null },
-  { id: "category_7", name: "Clothing", userId: SEED_USER_ID, plaidId: null },
-];
+// Which Clerk user to seed demo data for — pass explicitly so this never
+// silently seeds data under a stale/unrelated account:
+//   CLERK_SEED_USER_ID=user_xxxxx npm run db:seed
+const SEED_USER_ID = process.env.CLERK_SEED_USER_ID;
+
+if (!SEED_USER_ID) {
+  console.error(
+    "Missing CLERK_SEED_USER_ID. Find your user id in the Clerk dashboard " +
+    "(Users tab) and run: CLERK_SEED_USER_ID=user_xxxxx npm run db:seed"
+  );
+  process.exit(1);
+}
 
 const SEED_ACCOUNTS = [
-  { id: "account_1", name: "Checking", userId: SEED_USER_ID, plaidId: null },
-  { id: "account_2", name: "Savings", userId: SEED_USER_ID, plaidId: null },
+  { id: "account_checking", name: "Everyday Checking", userId: SEED_USER_ID, plaidId: null },
+  { id: "account_joint", name: "Joint Checking", userId: SEED_USER_ID, plaidId: null },
+  { id: "account_savings", name: "Emergency Fund", userId: SEED_USER_ID, plaidId: null },
+  { id: "account_credit", name: "Sapphire Card", userId: SEED_USER_ID, plaidId: null },
 ];
 
-const defaultTo = new Date();
-const defaultFrom = subDays(defaultTo, 90);
-
-const SEED_TRANSACTIONS: typeof transactions.$inferSelect[] = [];
-
-import { eachDayOfInterval, format } from 'date-fns';
-import { convertAmountToMiliunits } from "@/lib/utils";
-
-const generateRandomAmount = (category: typeof categories.$inferInsert) => {
-  switch (category.name) {
-    case "Rent":
-      return Math.random() * 400 + 90; // Rent will likely be a larger amount
-    case "Utilities":
-      return Math.random() * 200 + 50;
-    case "Food":
-      return Math.random() * 30 + 10;
-    case "Transportation":
-    case "Health":
-      return Math.random() * 50 + 15;
-    case "Entertainment":
-    case "Clothing":
-    case "Miscellaneous":
-      return Math.random() * 100 + 20;
-    default:
-      return Math.random() * 50 + 10;
-  }
+type SeedCategory = {
+  id: string;
+  name: string;
+  payees: string[];
+  min: number;
+  max: number;
 };
 
+const SEED_CATEGORIES: SeedCategory[] = [
+  { id: "category_housing", name: "Housing", payees: ["Greenway Property Mgmt"], min: 1800, max: 2500 },
+  { id: "category_groceries", name: "Groceries", payees: ["Whole Foods Market", "Trader Joe's", "Safeway"], min: 30, max: 160 },
+  { id: "category_dining", name: "Dining", payees: ["Blue Bottle Coffee", "Chipotle", "Sushi Den"], min: 6, max: 60 },
+  { id: "category_transport", name: "Transport", payees: ["Lyft", "Uber", "Shell Gas"], min: 12, max: 55 },
+  { id: "category_subscriptions", name: "Subscriptions", payees: ["Spotify Premium", "Netflix", "iCloud+"], min: 6, max: 20 },
+  { id: "category_shopping", name: "Shopping", payees: ["Uniqlo", "Amazon", "Target"], min: 20, max: 180 },
+];
+
+const INCOME_PAYEES = ["Acme Corp Payroll"];
+
+const defaultTo = new Date();
+const defaultFrom = subDays(defaultTo, 60);
+
+const randomBetween = (min: number, max: number) => Math.random() * (max - min) + min;
+const randomFrom = <T,>(items: T[]) => items[Math.floor(Math.random() * items.length)];
+
+const SEED_TRANSACTIONS: typeof transactions.$inferInsert[] = [];
+
 const generateTransactionsForDay = (day: Date) => {
-  const numTransactions = Math.floor(Math.random() * 4) + 1; // 1 to 4 transactions per day
-  for (let i = 0; i < numTransactions; i++) {
-    const category = SEED_CATEGORIES[Math.floor(Math.random() * SEED_CATEGORIES.length)];
-    const isExpense = Math.random() > 0.6; // 60% chance of being an expense
-    const amount = generateRandomAmount(category);
-    const formattedAmount = convertAmountToMiliunits(isExpense ? -amount : amount); // Negative for expenses
+  // Biweekly payroll, always into the primary checking account.
+  if (day.getDay() === 5 && Math.floor(day.getDate() / 14) % 2 === 0) {
+    SEED_TRANSACTIONS.push({
+      id: `txn_income_${format(day, "yyyy-MM-dd")}`,
+      accountId: "account_checking",
+      categoryId: null,
+      date: day,
+      amount: convertAmountToMiliunits(randomBetween(4800, 5600)),
+      payee: randomFrom(INCOME_PAYEES),
+      notes: null,
+    });
+  }
+
+  const numExpenses = Math.floor(Math.random() * 3) + 1; // 1-3 per day
+  for (let i = 0; i < numExpenses; i++) {
+    const category = randomFrom(SEED_CATEGORIES);
+    const account = randomFrom(SEED_ACCOUNTS);
+    const amount = randomBetween(category.min, category.max);
 
     SEED_TRANSACTIONS.push({
-      id: `transaction_${format(day, "yyyy-MM-dd")}_${i}`,
-      accountId: SEED_ACCOUNTS[0].id, // Assuming always using the first account for simplicity
+      id: `txn_${format(day, "yyyy-MM-dd")}_${category.id}_${i}`,
+      accountId: account.id,
       categoryId: category.id,
       date: day,
-      amount: formattedAmount,
-      payee: "Merchant",
-      notes: "Random transaction",
+      amount: convertAmountToMiliunits(-amount),
+      payee: randomFrom(category.payees),
+      notes: null,
     });
   }
 };
 
-const generateTransactions = () => {
-  const days = eachDayOfInterval({ start: defaultFrom, end: defaultTo });
-  days.forEach(day => generateTransactionsForDay(day));
-};
-
-generateTransactions();
+eachDayOfInterval({ start: defaultFrom, end: defaultTo }).forEach(generateTransactionsForDay);
 
 const main = async () => {
   try {
-    // Reset database
-    await db.delete(transactions).execute();
-    await db.delete(accounts).execute();
-    await db.delete(categories).execute();
-    // Seed categories
-    await db.insert(categories).values(SEED_CATEGORIES).execute();
-    // Seed accounts
+    // Scoped to this user only — never touch other users' rows, even though
+    // this is a demo-data script.
+    for (const account of SEED_ACCOUNTS) {
+      await db.delete(transactions).where(eq(transactions.accountId, account.id)).execute();
+    }
+    await db.delete(accounts).where(eq(accounts.userId, SEED_USER_ID!)).execute();
+    await db.delete(categories).where(eq(categories.userId, SEED_USER_ID!)).execute();
+
+    await db.insert(categories).values(
+      SEED_CATEGORIES.map(({ id, name }) => ({ id, name, userId: SEED_USER_ID!, plaidId: null }))
+    ).execute();
     await db.insert(accounts).values(SEED_ACCOUNTS).execute();
-    // Seed transactions
     await db.insert(transactions).values(SEED_TRANSACTIONS).execute();
 
+    console.log(
+      `Seeded ${SEED_ACCOUNTS.length} accounts, ${SEED_CATEGORIES.length} categories, ` +
+      `${SEED_TRANSACTIONS.length} transactions for ${SEED_USER_ID}.`
+    );
   } catch (error) {
     console.error("Error during seed:", error);
     process.exit(1);

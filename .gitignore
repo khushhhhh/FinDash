@@ -34,3 +34,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ocr-service (Python)
+ocr-service/.venv
+ocr-service/__pycache__
+ocr-service/*.pyc

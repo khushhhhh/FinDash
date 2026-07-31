@@ -122,6 +122,10 @@ erDiagram
     LEMONSQUEEZY_PRODUCT_ID=
     LEMONSQUEEZY_API_KEY=
     LEMONSQUEEZY_WEBHOOK_SECRET=
+
+    # (Optional) Bill-scan feature: OCR service + LLM normalization
+    PADDLE_OCR_SERVICE_URL=http://localhost:8000
+    ANTHROPIC_API_KEY=
     ```
 
 4.  **Database Migration:**
@@ -135,6 +139,32 @@ erDiagram
     npm run dev
     ```
     Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+
+---
+
+## 🧾 Bill-Scan OCR Service (optional)
+
+The "Scan Bill" feature (photo receipt → pre-filled transaction) uses [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), a Python-only library, so it runs as a small standalone FastAPI service alongside the Next.js dev server rather than inside the Hono API route. See [docs/paddle-ocr-integration.md](docs/paddle-ocr-integration.md) for the full architecture.
+
+You only need this running if you're using the "Scan Bill" button — the rest of the app works without it.
+
+1.  **Set up the Python service** (from the repo root):
+    ```bash
+    cd ocr-service
+    python3 -m venv .venv
+    source .venv/bin/activate   # Windows: .venv\Scripts\activate
+    pip install -r requirements.txt
+    ```
+
+2.  **Run it** (keep this running in its own terminal, alongside `npm run dev`):
+    ```bash
+    uvicorn main:app --port 8000
+    ```
+    First run downloads PaddleOCR's model weights, so it'll be slower to start than subsequent runs.
+
+3.  **Point the Next.js app at it:** `PADDLE_OCR_SERVICE_URL` in `.env.local` should match wherever it's running (`http://localhost:8000` by default). You'll also need `ANTHROPIC_API_KEY` set, since the OCR text is structured into a draft transaction via an LLM call.
+
+If the service isn't running, "Scan Bill" fails with a clear "OCR service unreachable" error rather than crashing the app.
 
 ---
 

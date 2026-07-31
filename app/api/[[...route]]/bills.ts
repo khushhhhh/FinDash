@@ -7,7 +7,7 @@ import { clerkMiddleware, getAuth } from "@hono/clerk-auth";
 import { db } from "@/db/drizzle";
 import { categories } from "@/db/schema";
 import { convertAmountToMiliunits } from "@/lib/utils";
-import { recognizeReceipt } from "@/lib/baidu-ocr";
+import { recognizeReceipt } from "@/lib/paddle-ocr";
 import { normalizeReceiptText } from "@/lib/receipt-normalize";
 
 // A processing budget for the combined OCR + LLM round trip. Vercel functions
@@ -70,7 +70,7 @@ const app = new Hono().post(
 
     let ocrResult;
     try {
-      ocrResult = await withTimeout(recognizeReceipt(image), PROCESSING_TIMEOUT_MS, "Baidu OCR");
+      ocrResult = await withTimeout(recognizeReceipt(image), PROCESSING_TIMEOUT_MS, "Paddle OCR");
     } catch (err) {
       return c.json(
         { error: "OCR request failed", detail: err instanceof Error ? err.message : String(err) },
@@ -78,14 +78,7 @@ const app = new Hono().post(
       );
     }
 
-    if (ocrResult.error_code) {
-      return c.json(
-        { error: "OCR could not read this image", detail: ocrResult.error_msg },
-        422
-      );
-    }
-
-    const rawText = ocrResult.words_result.map((w) => w.words).join("\n");
+    const rawText = ocrResult.text;
 
     if (!rawText.trim()) {
       return c.json({ error: "No text detected in image" }, 422);

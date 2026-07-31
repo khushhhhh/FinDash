@@ -1,0 +1,7 @@
+fastapi>=0.111
+uvicorn[standard]>=0.30
+pydantic>=2.7
+paddlepaddle>=2.6
+paddleocr>=2.7
+pillow>=10.0
+numpy>=1.26

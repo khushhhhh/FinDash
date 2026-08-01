@@ -20,8 +20,10 @@ from pydantic import BaseModel
 app = FastAPI(title="FinDash OCR Service")
 
 # Loaded once at process startup and reused across requests — model init
-# takes a few seconds, which would be paid on every call otherwise.
-_ocr = PaddleOCR(use_angle_cls=True, lang="en")
+# takes a few seconds, which would be paid on every call otherwise. Default
+# pipeline settings (doc orientation + unwarping + textline orientation) are
+# left on since these are photographed receipts, not scanned documents.
+_ocr = PaddleOCR(lang="en")
 
 
 class OcrRequest(BaseModel):
@@ -49,15 +51,15 @@ def ocr(req: OcrRequest) -> OcrResponse:
     except Exception:
         raise HTTPException(status_code=400, detail="could not decode image bytes")
 
-    result = _ocr.ocr(np.array(image), cls=True)
+    result = _ocr.predict(np.array(image))
 
-    # PaddleOCR returns a list-per-image of [box, (text, confidence)] entries.
-    # We only need the recognized text, in reading order, joined into lines —
-    # structuring into fields happens downstream in the LLM normalization step.
+    # PaddleOCR 3.x returns a list of OCRResult objects (one per page), each
+    # exposing "rec_texts" — the recognized text lines in reading order. We
+    # only need the flat text; structuring into fields happens downstream in
+    # the LLM normalization step.
     lines: list[str] = []
     for page in result or []:
-        for entry in page or []:
-            lines.append(entry[1][0])
+        lines.extend(page.get("rec_texts", []))
 
     text = "\n".join(lines)
     if not text.strip():

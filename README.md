@@ -148,10 +148,10 @@ The "Scan Bill" feature (photo receipt → pre-filled transaction) uses [PaddleO
 
 You only need this running if you're using the "Scan Bill" button — the rest of the app works without it.
 
-1.  **Set up the Python service** (from the repo root):
+1.  **Set up the Python service** (from the repo root). Requires **Python 3.9–3.13** — `paddlepaddle` doesn't publish wheels for 3.14+ yet, so if `python3 --version` shows 3.14 or newer, install a compatible version first (e.g. `brew install python@3.12` on macOS) and use that instead:
     ```bash
     cd ocr-service
-    python3 -m venv .venv
+    python3.12 -m venv .venv   # or python3, if it's already 3.9-3.13
     source .venv/bin/activate   # Windows: .venv\Scripts\activate
     pip install -r requirements.txt
     ```
